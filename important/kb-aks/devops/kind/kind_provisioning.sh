@@ -12,6 +12,18 @@ then
 fi
 
 ns="${app}ns"
+kind_node_image="${KIND_NODE_IMAGE:-docker.m.daocloud.io/kindest/node:v1.37.0}"
+
+case "$kind_node_image" in
+  *:v1.37.0)
+    docker_cgroup_version=$(docker info --format '{{.CgroupVersion}}' 2>/dev/null)
+    if [ "$docker_cgroup_version" != "2" ]; then
+      echo "Kubernetes v1.37.0 requires cgroup v2; Docker reports cgroup v${docker_cgroup_version:-unknown}." >&2
+      echo "Update Docker Desktop and WSL, restart Docker Desktop, then verify with: docker info --format '{{.CgroupVersion}}'" >&2
+      exit 1
+    fi
+    ;;
+esac
 
 ## define your variables somewhere
 ## AWS_ACCESS_KEY_ID=xxx
@@ -20,15 +32,18 @@ ns="${app}ns"
 ## ACR_USER=xxx
 ## ACR_KEY=xxx
 source d:/code/config.sh
-echo $AWS_ACCESS_KEY_ID
+ACR="${ACR:-hssdevacr.azurecr.io}"
 
 kind delete clusters $app-cluster
 
-kind create cluster --config $app-cluster.yml
+kind create cluster --config "$app-cluster.yml" --image "$kind_node_image" --retain --wait 5m
 
 echo "install nginx  ..."
 echo "(if you need kong, please uninstall nginx, then follow readme.md)"
-kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+# Upstream: https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+curl -fsSL https://gitee.com/mirrors/ingress-nginx/raw/main/deploy/static/provider/kind/deploy.yaml \
+  | sed 's#registry.k8s.io/#k8s.m.daocloud.io/#g' \
+  | kubectl apply -f -
 
 echo "install metrics server ..."
 kubectl apply -f ../components/metrics/metrics.yaml
@@ -37,7 +52,7 @@ echo "wait for nginx controller up before install services ..."
 kubectl wait --namespace ingress-nginx \
   --for=condition=ready pod \
   --selector=app.kubernetes.io/component=controller \
-  --timeout=300s
+  --timeout=600s
 
 echo "install services ..."
 cd ..
@@ -46,13 +61,14 @@ sed -i "s/awsKeyIdPlaceHolder/$(echo -n $AWS_ACCESS_KEY_ID | base64)/" ./$app-ch
 sed -i "s/awsSecretKeyPlaceHolder/$(echo -n $AWS_SECRET_ACCESS_KEY | base64)/" ./$app-chart-nossl/values_dev.yaml
 sed -i "s/imageVersion/$tag/" ./$app-chart-nossl/values_dev.yaml
 
-docker login -u $ACR_USER -p $ACR_KEY $ACR
+price_image="$ACR/$app-price-api:$tag"
+product_image="$ACR/$app-product-api:$tag"
 
-docker pull $ACR/$app-price-api:$tag
-docker pull $ACR/$app-product-api:$tag
+docker build -t "$price_image" ../src/price-service
+docker build -t "$product_image" ../src/product-service
 
-kind load docker-image $ACR/$app-price-api:$tag -n $app-cluster
-kind load docker-image $ACR/$app-product-api:$tag -n $app-cluster
+kind load docker-image "$price_image" -n $app-cluster
+kind load docker-image "$product_image" -n $app-cluster
 
 helm upgrade --install $app ./$app-chart-nossl/ \
 --namespace $ns \

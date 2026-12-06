@@ -33,7 +33,7 @@ func initialDependency() {
 	apiBoot = &ApiBoot{
 		ProductService: di.InitialProductService(),
 		ErrorHandler:   di.InitialErrorMiddleware(),
-		Registry:       di.InitialRegistry(),
+		Registry:       di.InitialMockRegistry(), //AWS key is outdated, so we use mock registry for now
 	}
 }
 

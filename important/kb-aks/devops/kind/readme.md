@@ -13,11 +13,43 @@ sh kind_provisioning.sh
 install kind with go: [install kind with go](https://kind.sigs.k8s.io/docs/user/quick-start/#installing-with-go-get--go-install)
 
 ## create cluster
-create a cluster with work node(s) and control-plane(s), and with port 80 mapping to container port 80 (necessary in windows), so we can access the ingress gateway later
+create a cluster with a worker and control plane, mapping host port 8080 to container port 80 so you can access the ingress gateway without requiring host port 80 to be free.
 
 ```
 kind create cluster --config demo-cluster.yml
 ```
+
+Access HTTP ingress at `http://localhost:8080`.
+
+The provisioning script retains node containers if cluster creation fails so you
+can inspect the cause. Export kind logs before retrying (the script deletes the
+previous cluster at the start of each run):
+
+```
+kind export logs --name demo-cluster ./kind-logs
+docker exec demo-cluster-control-plane journalctl -u kubelet --no-pager -n 100
+```
+
+The provisioning script uses DaoCloud's Docker Hub mirror for the kind node image
+because direct access to Docker Hub may be unavailable in some regions. Override
+the image with `KIND_NODE_IMAGE` if you use another mirror or have the image
+available from a different registry:
+
+```
+KIND_NODE_IMAGE=your-mirror/kindest/node:v1.37.0 sh kind_provisioning.sh
+```
+
+The default Kubernetes node image is `v1.37.0`, which requires cgroup v2. On
+Windows, update WSL (`wsl --update`) and Docker Desktop, run `wsl --shutdown`,
+then restart Docker Desktop. Verify the Docker engine reports cgroup version 2:
+
+```
+docker info --format '{{.CgroupVersion}}'
+```
+
+The provisioning script checks this before creating the cluster and stops with
+an actionable message if Docker still reports cgroup v1. The kind config cannot
+change the Docker engine's cgroup version.
 
 ## enable ingress nginx (skip kong)
 kind don't support Loadbalance type service, so please use below nginx for kind:
