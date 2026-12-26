@@ -7,7 +7,7 @@ resource "azurerm_kubernetes_cluster" "demoCluster" {
   tags = var.tags
 
   dns_prefix          = "demo-${random_pet.prefix.id}"
-  kubernetes_version  = "1.24"
+  kubernetes_version  = "1.36"
 
   default_node_pool {
     name            = "default"

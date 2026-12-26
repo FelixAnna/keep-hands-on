@@ -19,7 +19,6 @@ echo $app
 ## AWS_ACCESS_KEY_ID=xxx
 ## AWS_SECRET_ACCESS_KEY=xxx
 source d:/code/config.sh
-echo $AWS_ACCESS_KEY_ID
 
 cd ./terraform/profiles/$env
 terraform init -reconfigure
@@ -30,16 +29,20 @@ terraform apply -auto-approve
 ## install basic 
 
 cd ../../../../
-sed -i "s/awsKeyIdPlaceHolder/$(echo -n $AWS_ACCESS_KEY_ID | base64)/" ./$app-chart/values_aks_$env.yaml
-sed -i "s/awsSecretKeyPlaceHolder/$(echo -n $AWS_SECRET_ACCESS_KEY | base64)/" ./$app-chart/values_aks_$env.yaml
-sed -i "s/imageVersion/$tag/" ./$app-chart/values_aks_$env.yaml
+values_file=$(mktemp)
+cleanup() {
+    rm -f "$values_file"
+}
+trap cleanup EXIT HUP INT TERM
+
+cp "./$app-chart/values_aks_$env.yaml" "$values_file"
+sed -i "s|awsKeyIdPlaceHolder|$(printf '%s' "$AWS_ACCESS_KEY_ID" | base64)|" "$values_file"
+sed -i "s|awsSecretKeyPlaceHolder|$(printf '%s' "$AWS_SECRET_ACCESS_KEY" | base64)|" "$values_file"
+sed -i "s|imageVersion|$tag|" "$values_file"
 
 cd aks/services
 
 sh basic_services.sh $env $app
-sh main_services.sh $env $app
+sh main_services.sh "$env" "$app" "$values_file"
 
 cd ../../
-sed -i "s/$(echo -n $AWS_ACCESS_KEY_ID | base64)/awsKeyIdPlaceHolder/" ./$app-chart/values_aks_$env.yaml
-sed -i "s/$(echo -n $AWS_SECRET_ACCESS_KEY | base64)/awsSecretKeyPlaceHolder/" ./$app-chart/values_aks_$env.yaml
-sed -i "s/$tag/imageVersion/" ./$app-chart/values_aks_$env.yaml
