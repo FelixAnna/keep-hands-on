@@ -43,6 +43,8 @@ echo "(if you need kong, please uninstall nginx, then follow readme.md)"
 # Upstream: https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
 curl -fsSL https://gitee.com/mirrors/ingress-nginx/raw/main/deploy/static/provider/kind/deploy.yaml \
   | sed 's#registry.k8s.io/#k8s.m.daocloud.io/#g' \
+  | sed '/^        kubernetes.io\/os: linux$/i\
+        ingress-ready: "true"' \
   | kubectl apply -f -
 
 echo "install metrics server ..."

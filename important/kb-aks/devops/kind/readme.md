@@ -13,7 +13,7 @@ sh kind_provisioning.sh
 install kind with go: [install kind with go](https://kind.sigs.k8s.io/docs/user/quick-start/#installing-with-go-get--go-install)
 
 ## create cluster
-create a cluster with a worker and control plane, mapping host port 8080 to container port 80 so you can access the ingress gateway without requiring host port 80 to be free.
+create a cluster with a worker and control plane. The worker is labeled for ingress, and host port 8080 maps to port 80 on that worker so you can access ingress without requiring host port 80 to be free. The provisioning script schedules the ingress controller on this worker.
 
 ```
 kind create cluster --config demo-cluster.yml
@@ -27,7 +27,7 @@ previous cluster at the start of each run):
 
 ```
 kind export logs --name demo-cluster ./kind-logs
-docker exec demo-cluster-control-plane journalctl -u kubelet --no-pager -n 100
+docker exec demo-cluster-worker journalctl -u kubelet --no-pager -n 100
 ```
 
 The provisioning script uses DaoCloud's Docker Hub mirror for the kind node image
