@@ -140,17 +140,22 @@ jobs:
 
   steps:
   - task: AzureCLI@2
-    displayName: 'Replace Keys & Tags'
+    displayName: 'Render temporary values'
     inputs:
       azureSubscription: 'Visual Studio Professional Subscription (6edd6bd3-4741-4bd4-87bc-f7f59b8679b5)'
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: |
-        az login --service-principal --username="${ARM_CLIENT_ID}" --password="${ARM_CLIENT_SECRET}" --tenant=${ARM_TENANT_ID}
-        sed -i "s/awsKeyIdPlaceHolder/$(echo -n $(AWS_ACCESS_KEY_ID) | base64)/" ./$(app)-chart/values_aks_$(env).yaml
-        sed -i "s/awsSecretKeyPlaceHolder/$(echo -n $(AWS_SECRET_ACCESS_KEY) | base64)/" ./$(app)-chart/values_aks_$(env).yaml
-        sed -i "s/imageVersion/$(imageTag)/" ./$(app)-chart/values_aks_$(env).yaml
+        set -euo pipefail
+        cp "./$(app)-chart/values_aks_$(env).yaml" "$VALUES_FILE"
+        sed -i "s|awsKeyIdPlaceHolder|$(printf '%s' "$AWS_ACCESS_KEY_ID" | base64 -w 0)|" "$VALUES_FILE"
+        sed -i "s|awsSecretKeyPlaceHolder|$(printf '%s' "$AWS_SECRET_ACCESS_KEY" | base64 -w 0)|" "$VALUES_FILE"
+        sed -i "s|imageVersion|$(imageTag)|" "$VALUES_FILE"
       workingDirectory: 'kb-aks/devops'
+    env:
+      AWS_ACCESS_KEY_ID: $(AWS_ACCESS_KEY_ID)
+      AWS_SECRET_ACCESS_KEY: $(AWS_SECRET_ACCESS_KEY)
+      VALUES_FILE: $(Agent.TempDirectory)/$(app)-values-$(env).yaml
 
   - task: AzureCLI@2
     displayName: 'Deploy Basic Charts'
@@ -159,10 +164,10 @@ jobs:
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: |
-        sh basic_services.sh $(env) $(app)
-      useGlobalConfig: true
+        set -euo pipefail
+        sh basic_services.sh "$(env)" "$(app)"
       workingDirectory: 'kb-aks/devops/aks/services'
-      
+
   - task: AzureCLI@2
     displayName: 'Deploy Main Charts'
     inputs:
@@ -170,7 +175,13 @@ jobs:
       scriptType: bash
       scriptLocation: inlineScript
       inlineScript: |
-        sh main_services.sh $(env) $(app)
-      useGlobalConfig: true
+        set -euo pipefail
+        values_file="$(Agent.TempDirectory)/$(app)-values-$(env).yaml"
+        trap 'rm -f "$values_file"' EXIT
+        sh main_services.sh "$(env)" "$(app)" "$values_file"
       workingDirectory: 'kb-aks/devops/aks/services'
+
+  - bash: rm -f "$(Agent.TempDirectory)/$(app)-values-$(env).yaml"
+    displayName: 'Remove temporary values'
+    condition: always()
 
