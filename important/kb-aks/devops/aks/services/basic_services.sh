@@ -1,8 +1,15 @@
 
-env=$1
-app=$2
+set -eu
 
-rgName=$app-$env-rg
+env=${1:-}
+app=${2:-demo}
+
+case "$env" in
+  dev|prod) ;;
+  *) echo "Usage: sh basic_services.sh {dev|prod} [app]" >&2; exit 2 ;;
+esac
+
+rgName="demo-$env-rg"
 ipName=nginxIp
 clusterName="${env}Cluster"
 
